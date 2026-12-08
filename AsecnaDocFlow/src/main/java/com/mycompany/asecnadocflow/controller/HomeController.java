@@ -10,6 +10,7 @@ import com.mycompany.asecnadocflow.service.OcrService;
 import com.mycompany.asecnadocflow.service.ProductService;
 import com.mycompany.asecnadocflow.util.AlertUtil;
 import com.mycompany.asecnadocflow.util.DateUtil;
+import com.mycompany.asecnadocflow.service.PdfExportService;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.concurrent.Task;
@@ -19,6 +20,8 @@ import javafx.scene.control.*;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
+import java.awt.Desktop;
+import java.io.IOException;
 
 import java.io.File;
 import java.text.DecimalFormat;
@@ -31,6 +34,12 @@ import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.UnaryOperator;
+import javafx.animation.PauseTransition;
+import javafx.util.Duration;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
+import java.util.stream.Collectors;
+
 
 
 /**
@@ -64,8 +73,19 @@ public class HomeController {
     @FXML private Button btnScanOcr;
     @FXML private CheckBox autoSaveOcrCheckbox;
     @FXML private Label ocrProgressLabel;
-
+    @FXML private TextField searchField;
+    @FXML private ComboBox<String> filterCategoryCombo;
+    @FXML private TableColumn<Product, Boolean> colSelect;
+    @FXML private CheckBox selectAllCheckBox;
+    @FXML private Button deleteGroupBtn;
+    
+    
+    private String filtreRechercheActuel = "";
+    private final PauseTransition debounceRecherche = new PauseTransition(Duration.millis(200));
+    private final PdfExportService pdfExprotService = new PdfExportService();
+    
     private final ProductService productService = new ProductService();
+    private final java.util.Set<Integer> idsSelectionnes = new java.util.HashSet<>();
     private final InvoiceParserService parserService = new InvoiceParserService();
     private final ExecutorService ocrExecutor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "ASECNA-OCR-Worker");
@@ -79,6 +99,8 @@ public class HomeController {
     private int produitIdEnCoursModif = -1;
     private final List<Product> fileAttenteOcr = new ArrayList<>();
     private int indexArticleActuel = 0;
+    private List<Product> donneesPageActuelle = new ArrayList<>();
+    
 
     @FXML
     public void initialize() {
@@ -86,6 +108,18 @@ public class HomeController {
         initialiserColonnesTableau();
         configurerPagination();
         actualiserEtatBoutonEnregistrer();
+        configurerBarreRechercheDynamique();
+        
+        if (filterCategoryCombo != null) {
+        filterCategoryCombo.getItems().setAll("Tout", "N° Facture", "Désignation", "Fournisseur", "Lieu Réception");
+        filterCategoryCombo.setValue("Tout");
+        filterCategoryCombo.valueProperty().addListener((obs, oldVal, newVal) -> {
+            if (!filtreRechercheActuel.isEmpty()) {
+                executerRecherche();
+            }
+        });
+}
+        
     }
 
     private static DecimalFormat creerFormateurPrix() {
@@ -94,6 +128,7 @@ public class HomeController {
         symbols.setDecimalSeparator('.');
         return new DecimalFormat("#,##0.00", symbols);
     }
+    
 
     private void configurerFiltresSaisie() {
         UnaryOperator<TextFormatter.Change> filtreEntier = change ->
@@ -115,13 +150,25 @@ public class HomeController {
         colLieuReception.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().getLieuReception()));
         colDateReception.setCellValueFactory(c -> new SimpleStringProperty(DateUtil.formatFr(c.getValue().getDateReception())));
 
+        configurerColonneSelection();
+                
+        appliquerSurlignageRecherche(colNumFacture, "N° Facture");
+        appliquerSurlignageRecherche(colDesignation, "Désignation");
+        appliquerSurlignageRecherche(colFournisseur , "Fournisseur");
+        appliquerSurlignageRecherche(colLieuReception, "Lieu Réception");
+        
         formaterColonneMonetaire(colPrixUnitaire);
         formaterColonneMonetaire(colPrixTotal);
+        colQuantite.setStyle("-fx-alignment: CENTER;");
+        colDateReception.setStyle("-fx-alignment: CENTER;");
+
 
         if (colAction != null) {
             configurerColonneActions(colAction);
         }
     }
+    
+        
 
     private void formaterColonneMonetaire(TableColumn<Product, Double> colonne) {
         colonne.setCellFactory(tc -> new TableCell<>() {
@@ -157,13 +204,16 @@ public class HomeController {
     }
 
     private int calculerNombrePages() {
-        int totalProduits = productService.compterTotal();
+        int totalProduits = productService.compterTotal("");
         int pages = (int) Math.ceil((double) totalProduits / LIGNES_PAR_PAGE);
         return Math.max(pages, 1);
     }
 
     private void chargerPageProduits(int numeroPage) {
-        factureTable.getItems().setAll(productService.listerPage(numeroPage, LIGNES_PAR_PAGE));
+            donneesPageActuelle.clear();
+            donneesPageActuelle = productService.ListerPage("", numeroPage, LIGNES_PAR_PAGE);
+            executerRecherche();
+            majEtatSelectionGroupee();
     }
 
     @FXML
@@ -302,11 +352,8 @@ public class HomeController {
                 conteneurBoutons.setAlignment(Pos.CENTER);
                 btnSupprimer.setOnAction(e -> traiterSuppression(getTableRow().getItem()));
                 btnEditer.setOnAction(e -> traiterPreparationEdition(getTableRow().getItem()));
-                btnImprimer.setOnAction(e -> { /* Prêt pour l'export PDF */ });
-
-                conteneurBoutons.setVisible(false);
-                setOnMouseEntered(e -> { if (!isEmpty()) conteneurBoutons.setVisible(true); });
-                setOnMouseExited(e -> conteneurBoutons.setVisible(false));
+                btnImprimer.setOnAction(e -> traiterImpression(getTableRow().getItem()));
+                conteneurBoutons.setVisible(true);
             }
 
             @Override
@@ -319,10 +366,12 @@ public class HomeController {
 
     private Button creerBoutonAction(String texte, String couleurHex, String tooltipText) {
         Button bouton = new Button(texte);
-        bouton.setStyle("-fx-background-color: " + couleurHex + "; -fx-text-fill: white; -fx-cursor: hand; -fx-font-weight: bold;");
+        bouton.getStyleClass().add("table-action-btn");
+        bouton.setStyle("-fx-background-color: " + couleurHex + ";");
         bouton.setTooltip(new Tooltip(tooltipText));
         return bouton;
     }
+
 
     @FXML
     private void handleOcrScan() {
@@ -422,4 +471,280 @@ public class HomeController {
             ocrProgressLabel.setStyle(couleurHex.isEmpty() ? "" : "-fx-text-fill: " + couleurHex + "; -fx-font-weight: bold;");
         }
     }
+    
+
+    
+    private void appliquerSurlignageRecherche(TableColumn<Product, String> colonne, String nomCategorie) {
+    colonne.setCellFactory(tc -> new TableCell<>() {
+        @Override
+        protected void updateItem(String texteCellule, boolean empty) {
+            super.updateItem(texteCellule, empty);
+            setAlignment(Pos.CENTER_LEFT);
+
+            if (empty || texteCellule == null) {
+                setText(null);
+                setGraphic(null);
+                return;
+            }
+
+            if (filtreRechercheActuel.isEmpty()) {
+                setGraphic(null);
+                setText(texteCellule);
+                return;
+            }
+            String catActive = (filterCategoryCombo != null && filterCategoryCombo.getValue() != null) ? filterCategoryCombo.getValue() : "Tout";
+        boolean colonneConcernee = "Tout".equals(catActive) || nomCategorie.equals(catActive);
+
+        if (filtreRechercheActuel.isEmpty() || !colonneConcernee) {
+            setGraphic(null);
+            setText(texteCellule);
+            return;
+        }
+
+            String texteMinuscule = texteCellule.toLowerCase();
+            String motCleMinuscule = filtreRechercheActuel.toLowerCase();
+            int indexDebut = texteMinuscule.indexOf(motCleMinuscule);
+
+            if (indexDebut == -1) {
+                setGraphic(null);
+                setText(texteCellule);
+                return;
+            }
+
+            TextFlow textFlow = new TextFlow();
+            int indexCourant = 0;
+
+            while (indexDebut != -1) {
+                if (indexDebut > indexCourant) {
+                    Text normal = new Text(texteCellule.substring(indexCourant, indexDebut));
+                    normal.setStyle("-fx-fill: #1E293B;");
+                    textFlow.getChildren().add(normal);
+                }
+
+                int indexFin = indexDebut + filtreRechercheActuel.length();
+                Label highlight = new Label(texteCellule.substring(indexDebut, indexFin));
+                highlight.getStyleClass().add("search-highlight");
+                textFlow.getChildren().add(highlight);
+
+                indexCourant = indexFin;
+                indexDebut = texteMinuscule.indexOf(motCleMinuscule, indexCourant);
+            }
+
+            if (indexCourant < texteCellule.length()) {
+                Text fin = new Text(texteCellule.substring(indexCourant));
+                fin.setStyle("-fx-fill: #1E293B;");
+                textFlow.getChildren().add(fin);
+            }
+
+            // Conteneur HBox pour forcer le centrage vertical parfait dans la cellule
+            HBox wrapper = new HBox(textFlow);
+            wrapper.setAlignment(Pos.CENTER_LEFT);
+
+            setText(null);
+            setGraphic(wrapper);
+        }
+    });
+}
+
+    
+    // --- Méthode à appeler dans initialiserColonnesTableau() ---
+    private void configurerColonneSelection() {
+        if (colSelect == null) return;
+
+        colSelect.setCellFactory(tc -> new TableCell<>() {
+            private final CheckBox checkBox = new CheckBox();
+
+            {
+                setAlignment(Pos.CENTER);
+                checkBox.setOnAction(e -> {
+                    Product p = getTableRow().getItem();
+                    if (p != null) {
+                        if (checkBox.isSelected()) {
+                            idsSelectionnes.add(p.getId());
+                        } else {
+                            idsSelectionnes.remove(p.getId());
+                        }
+                        majEtatSelectionGroupee();
+                    }
+                });
+            }
+
+            @Override
+            protected void updateItem(Boolean item, boolean empty) {
+                super.updateItem(item, empty);
+                Product p = getTableRow() != null ? getTableRow().getItem() : null;
+                if (empty || p == null) {
+                    setGraphic(null);
+                } else {
+                    checkBox.setSelected(idsSelectionnes.contains(p.getId()));
+                    setGraphic(checkBox);
+                }
+            }
+        });
+
+        if (selectAllCheckBox != null) {
+            selectAllCheckBox.setOnAction(e -> {
+                if (selectAllCheckBox.isSelected()) {
+                    for (Product p : factureTable.getItems()) {
+                        idsSelectionnes.add(p.getId());
+                    }
+                } else {
+                    idsSelectionnes.clear();
+                }
+                factureTable.refresh();
+                majEtatSelectionGroupee();
+            });
+        }
+
+        if (deleteGroupBtn != null) {
+            deleteGroupBtn.setOnAction(e -> traiterSuppressionGroupee());
+        }
+    }
+
+    private void majEtatSelectionGroupee() {
+        if (deleteGroupBtn != null) {
+            deleteGroupBtn.setDisable(idsSelectionnes.isEmpty());
+        }
+        if (selectAllCheckBox != null) {
+            boolean toutCoche = !factureTable.getItems().isEmpty()
+                    && factureTable.getItems().stream().allMatch(p -> idsSelectionnes.contains(p.getId()));
+            selectAllCheckBox.setSelected(toutCoche);
+        }
+    }
+
+    private void traiterSuppressionGroupee() {
+        if (idsSelectionnes.isEmpty()) return;
+
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+        confirm.setTitle("Suppression multiple");
+        confirm.setHeaderText(null);
+        confirm.setContentText("Supprimer les " + idsSelectionnes.size() + " facture(s) sélectionnée(s) ?");
+
+        if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
+            int supprimes = 0;
+            for (int id : new ArrayList<>(idsSelectionnes)) {
+                if (productService.supprimer(id)) {
+                    supprimes++;
+                }
+            }
+            idsSelectionnes.clear();
+            majEtatSelectionGroupee();
+            AlertUtil.showInfo("Succès", supprimes + " facture(s) supprimée(s).");
+            rafraichirDonnees();
+        }
+    }
+    
+   
+    private void configurerBarreRechercheDynamique() {
+        if (searchField == null) return;
+        debounceRecherche.setOnFinished(event -> executerRecherche());
+
+        // Écoute chaque modification du texte en direct
+        searchField.textProperty().addListener((obs, ancienTexte, nouveauTexte) -> {
+            debounceRecherche.playFromStart();
+        });
+
+    }
+    
+    @FXML
+    private void handleRechercher() {
+        debounceRecherche.stop();
+        executerRecherche();
+    }
+
+    
+          private void executerRecherche() {
+        filtreRechercheActuel = (searchField != null && searchField.getText() != null)
+                ? searchField.getText().trim()
+                : "";
+
+        if (filtreRechercheActuel.isEmpty()) {
+            // 1. Restauration de la pagination complète de la base de données
+            int totalPages = calculerNombrePages();
+            if (pagination.getPageCount() != totalPages) {
+                pagination.setPageCount(totalPages);
+            }
+            factureTable.getItems().setAll(donneesPageActuelle);
+            factureTable.refresh();
+            return;
+        }
+
+        // 2. Filtrage en mémoire sur la page chargée
+        String motCle = filtreRechercheActuel.toLowerCase();
+        String categorie = (filterCategoryCombo != null && filterCategoryCombo.getValue() != null)
+                ? filterCategoryCombo.getValue()
+                : "Tout";
+
+        List<Product> resultats = donneesPageActuelle.stream()
+                .filter(product -> correspondAuFiltre(product, motCle, categorie))
+                .collect(Collectors.toList());
+
+        // 3. Ajustement de la pagination sur 1 seule page pendant le filtre
+        pagination.setPageCount(1);
+        pagination.setCurrentPageIndex(0);
+
+        factureTable.getItems().setAll(resultats);
+        factureTable.refresh();
+    }
+
+
+
+        private boolean correspondAuFiltre(Product product, String motCle, String categorie) {
+        switch (categorie) {
+            case "N° Facture":
+                return contient(product.getNumFacture(), motCle);
+            case "Désignation":
+                return contient(product.getDesignation(), motCle);
+            case "Fournisseur":
+                return contient(product.getFournisseur(), motCle);
+            case "Lieu Réception":
+                return contient(product.getLieuReception(), motCle);
+            default: // "Tout"
+                return contient(product.getNumFacture(), motCle)
+                        || contient(product.getDesignation(), motCle)
+                        || contient(product.getFournisseur(), motCle)
+                        || contient(product.getLieuReception(), motCle);
+        }
+    }
+
+    private boolean contient(String valeur, String motCleMinuscule) {
+        return valeur != null && valeur.toLowerCase().contains(motCleMinuscule);
+    }
+    
+    private void traiterImpression(Product product) {
+    if (product == null) return;
+
+    List<Product> articlesFacture = productService.listerParFacture(product.getNumFacture());
+    if (articlesFacture.isEmpty()) {
+        AlertUtil.showError("Erreur", "Aucun article trouvé pour la facture " + product.getNumFacture());
+        return;
+    }
+
+    FileChooser fileChooser = new FileChooser();
+    fileChooser.setTitle("Enregistrer la fiche de réception PDF");
+    String nomPropre = product.getNumFacture().replaceAll("[^a-zA-Z0-9\\-]", "_");
+    fileChooser.setInitialFileName("Facture_" + nomPropre + ".pdf");
+    fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Fichier PDF", "*.pdf"));
+
+    File fichier = fileChooser.showSaveDialog(factureTable.getScene().getWindow());
+    if (fichier == null) return;
+
+    try {
+        pdfExprotService.genererFicheReceptionFacture(articlesFacture, fichier);
+        AlertUtil.showInfo(
+                "Export PDF réussi",
+                "Fiche générée avec " + articlesFacture.size() + " article(s) :\n" + fichier.getAbsolutePath()
+        );
+
+        if (Desktop.isDesktopSupported()) {
+            Desktop.getDesktop().open(fichier);
+        }
+    } catch (IOException ex) {
+        ex.printStackTrace();
+        AlertUtil.showError("Erreur PDF", "Impossible de générer le fichier PDF : " + ex.getMessage());
+    }
+}
+
+    
+    
 }

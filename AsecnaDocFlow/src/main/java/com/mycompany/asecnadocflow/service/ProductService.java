@@ -41,12 +41,18 @@ public class ProductService {
         return id > 0 && productDAO.delete(id);
     }
 
-    public List<Product> listerPage(int page, int lignesParPage) {
-        return productDAO.findAllPaginated(page, lignesParPage);
+    public List<Product>ListerPage(String motCle, int page, int lignesParPage) {
+     if (motCle == null || motCle.trim().isEmpty()) {
+         return productDAO.findAllPaginated(page, lignesParPage);
+     }
+     return productDAO.searchPaginated(motCle, page, lignesParPage);
     }
 
-    public int compterTotal() {
-        return productDAO.countAll();
+    public int compterTotal(String motCle) {
+        if (motCle == null || motCle.trim().isEmpty()) {
+            return productDAO.countAll();
+        }
+        return productDAO.countByKeyword(motCle);
     }
 
     private boolean estValide(Product p) {
@@ -56,4 +62,7 @@ public class ProductService {
                 && p.getDesignation() != null && !p.getDesignation().trim().isEmpty()
                 && p.getNumFacture() != null && !p.getNumFacture().trim().isEmpty();
     }
+    public List<Product> listerParFacture(String numFacture) {
+    return productDAO.findByNumFacture(numFacture);
+}
 }

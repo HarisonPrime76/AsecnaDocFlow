@@ -4,17 +4,21 @@
     -fx-font-family: "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
-/* --- Boutons --- */
-.btn-primary {
-    -fx-background-color: #0063B1;
-    -fx-text-fill: white;
+/* --- Boutons Standards --- */
+.btn-primary, .btn-secondary, .btn-danger {
     -fx-font-weight: bold;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
     -fx-cursor: hand;
-    -fx-padding: 8 16 8 16;
+    -fx-padding: 7 15 7 15;
+    -fx-min-height: 34px;
+    -fx-pref-height: 34px;
 }
 
+.btn-primary {
+    -fx-background-color: #0063B1;
+    -fx-text-fill: white;
+}
 .btn-primary:hover {
     -fx-background-color: #004E8C;
 }
@@ -22,13 +26,7 @@
 .btn-secondary {
     -fx-background-color: #E2E8F0;
     -fx-text-fill: #475569;
-    -fx-font-weight: bold;
-    -fx-border-radius: 4;
-    -fx-background-radius: 4;
-    -fx-cursor: hand;
-    -fx-padding: 8 16 8 16;
 }
-
 .btn-secondary:hover {
     -fx-background-color: #CBD5E1;
 }
@@ -36,29 +34,71 @@
 .btn-danger {
     -fx-background-color: #EF4444;
     -fx-text-fill: white;
-    -fx-font-weight: bold;
-    -fx-border-radius: 4;
-    -fx-background-radius: 4;
-    -fx-cursor: hand;
-    -fx-padding: 8 16 8 16;
 }
-
 .btn-danger:hover {
     -fx-background-color: #DC2626;
 }
 
-/* --- Formulaires --- */
-.custom-textfield, .custom-combo {
+/* --- Boutons Icônes Seules (Recherche, Reset, Corbeille) --- */
+.btn-icon {
+    -fx-padding: 0 11 0 11;
+    -fx-min-width: 34px;
+    -fx-min-height: 34px;
+    -fx-pref-height: 34px;
+}
+
+.btn-neutral-icon {
+    -fx-background-color: #94A3B8;
+    -fx-text-fill: white;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-cursor: hand;
+}
+.btn-neutral-icon:hover {
+    -fx-background-color: #64748B;
+}
+
+/* --- Champs de Formulaire (TextField, ComboBox, DatePicker unifiés) --- */
+.custom-textfield {
     -fx-background-color: #F8FAFC;
     -fx-border-color: #CBD5E1;
     -fx-border-radius: 4;
     -fx-background-radius: 4;
-    -fx-padding: 6 10 6 10;
+    -fx-padding: 5 10 5 10;
+    -fx-min-height: 34px;
+    -fx-pref-height: 34px;
 }
 
-.custom-textfield:focused, .custom-combo:focused {
+.custom-textfield:focused {
     -fx-border-color: #0063B1;
     -fx-background-color: #FFFFFF;
+}
+
+/* Correction spécifique ComboBox et DatePicker (évite la double bordure) */
+.custom-combo, .custom-datepicker {
+    -fx-background-color: #F8FAFC;
+    -fx-border-color: #CBD5E1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 0;
+    -fx-min-height: 34px;
+    -fx-pref-height: 34px;
+}
+
+.custom-combo:focused, .custom-datepicker:focused, .custom-datepicker:contains-focus {
+    -fx-border-color: #0063B1;
+    -fx-background-color: #FFFFFF;
+}
+
+.custom-datepicker > .text-field {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 5 8 5 10;
+}
+
+.custom-datepicker > .arrow-button, .custom-combo > .arrow-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 8 0 8;
 }
 
 .form-label {
@@ -67,35 +107,12 @@
     -fx-text-fill: #475569;
 }
 
-/* --- TabPane (Auth) --- */
-.auth-tab-pane .tab-header-area .tab-header-background {
-    -fx-background-color: transparent;
-}
-
-.auth-tab-pane .tab {
-    -fx-background-color: #E2E8F0;
-    -fx-background-radius: 6 6 0 0;
-    -fx-padding: 8 20 8 20;
-}
-
-.auth-tab-pane .tab:selected {
-    -fx-background-color: #FFFFFF;
-}
-
-.auth-tab-pane .tab .tab-label {
-    -fx-text-fill: #64748B;
-    -fx-font-weight: bold;
-}
-
-.auth-tab-pane .tab:selected .tab-label {
-    -fx-text-fill: #0063B1;
-}
-
 /* --- Accordéon & TitledPane --- */
 .titled-pane > .title {
     -fx-background-color: #FFFFFF;
     -fx-border-color: #E2E8F0;
     -fx-border-radius: 6;
+    -fx-padding: 10 15 10 15;
 }
 
 .titled-pane:focused > .title {
@@ -107,10 +124,11 @@
     -fx-font-weight: bold;
 }
 
-/* --- Tableau & Hover Actions --- */
+/* --- Tableau & Sélection --- */
 .custom-table {
     -fx-background-color: transparent;
     -fx-border-color: #E2E8F0;
+    -fx-border-radius: 4;
 }
 
 .custom-table .column-header-background {
@@ -119,7 +137,8 @@
 
 .custom-table .column-header {
     -fx-background-color: transparent;
-    -fx-size: 35px;
+    -fx-size: 36px;
+    -fx-border-color: transparent #E2E8F0 #E2E8F0 transparent;
 }
 
 .custom-table .column-header .label {
@@ -130,25 +149,57 @@
 .table-row-cell {
     -fx-background-color: #FFFFFF;
     -fx-border-color: transparent transparent #F1F5F9 transparent;
+    -fx-cell-size: 36px;
+}
+
+.table-row-cell:odd {
+    -fx-background-color: #FAFBFD;
 }
 
 .table-row-cell:hover {
     -fx-background-color: #F0F7FF;
 }
 
-/* Styles pour les boutons d'action au survol (à gérer via CellFactory dans Java) */
-.action-btn-edit {
-    -fx-background-color: #0063B1;
+.table-row-cell:selected {
+    -fx-background-color: #DBEAFE;
+}
+
+.table-row-cell:selected .text {
+    -fx-fill: #1E293B;
+}
+
+/* --- Surlignage Recherche --- */
+.search-highlight {
+    -fx-background-color: #FFEB3B;
+    -fx-text-fill: #000000;
+    -fx-font-weight: bold;
+    -fx-padding: 0 2 0 2;
+    -fx-background-radius: 2;
+}
+/* --- Alignement propre des cellules du tableau --- */
+.custom-table .table-cell {
+    -fx-alignment: CENTER-LEFT;
+    -fx-padding: 0 8 0 8;
+    -fx-text-fill: #1E293B;
+}
+
+.custom-table .table-row-cell {
+    -fx-cell-size: 38px;
+    -fx-min-height: 38px;
+    -fx-pref-height: 38px;
+    -fx-max-height: 38px;
+}
+
+/* Boutons d'action compacts dans le tableau (évite de déformer la ligne au survol) */
+.table-action-btn {
     -fx-text-fill: white;
-    -fx-font-size: 10px;
-    -fx-padding: 3 8 3 8;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 3 7 3 7;
+    -fx-min-height: 24px;
+    -fx-pref-height: 24px;
+    -fx-max-height: 24px;
+    -fx-background-radius: 4;
     -fx-cursor: hand;
 }
 
-.action-btn-delete {
-    -fx-background-color: #EF4444;
-    -fx-text-fill: white;
-    -fx-font-size: 10px;
-    -fx-padding: 3 8 3 8;
-    -fx-cursor: hand;
-}

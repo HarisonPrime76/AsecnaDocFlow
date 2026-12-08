@@ -32,9 +32,11 @@ public class ProductDAO {
     private static final String SQL_COUNT = 
             "SELECT COUNT(*) FROM product";
     private static final String SQL_SEARCH_PAGINATED =
-        "SELECT * FROM product WHERE num_facture LIKE ? OR designation LIKE ? OR fournisseur LIKE ? OR lieu_reception LIKE ? ORDER BY id DESC LIMIT ? OFFSET ?";
-private static final String SQL_COUNT_SEARCH =
-        "SELECT COUNT(*) FROM product WHERE num_facture LIKE ? OR designation LIKE ? OR fournisseur LIKE ? OR lieu_reception LIKE ?";
+        "SELECT * FROM product WHERE LOWER(num_facture) LIKE LOWER(?) OR LOWER(designation) LIKE LOWER(?) OR LOWER(fournisseur) LIKE LOWER(?) OR LOWER(lieu_reception) LIKE LOWER(?) ORDER BY id DESC LIMIT ? OFFSET ?";
+    private static final String SQL_COUNT_SEARCH =
+        "SELECT COUNT(*) FROM product WHERE LOWER(num_facture) LIKE LOWER(?) OR LOWER(designation) LIKE LOWER(?) OR LOWER(fournisseur) LIKE LOWER(?) OR LOWER(lieu_reception) LIKE LOWER(?)";
+    private static final String SQL_FIND_BY_NUM_FACTURE =
+            "SELECT * FROM product WHERE num_facture = ? ORDER BY id ASC";
 
     public boolean insert(Product product) {
         try (Connection conn = DBConnect.getConnection();
@@ -158,7 +160,6 @@ private static final String SQL_COUNT_SEARCH =
         );
     }
 
-// Ajoutez ces deux méthodes dans ProductDAO.java
 public List<Product> searchPaginated(String keyword, int page, int numberPerPage) {
     List<Product> productList = new ArrayList<>();
     int offset = Math.max(0, (page - 1) * numberPerPage);
@@ -204,5 +205,27 @@ public int countByKeyword(String keyword) {
         return 0;
     }
 }
+
+    public List<Product> findByNumFacture(String numFacture) {
+        List<Product> productList = new ArrayList<>();
+        if (numFacture == null || numFacture.trim().isEmpty()) {
+            return productList;
+        }
+
+        try (Connection conn = DBConnect.getConnection();
+             PreparedStatement prep = conn.prepareStatement(SQL_FIND_BY_NUM_FACTURE)) {
+
+            prep.setString(1, numFacture.trim());
+            try (ResultSet rs = prep.executeQuery()) {
+                while (rs.next()) {
+                    productList.add(mapResultSetToProduct(rs));
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Erreur SQL dans findByNumFacture : " + e.getMessage());
+        }
+        return productList;
+    }
+
 
 }

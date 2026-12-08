@@ -1,7 +1,5 @@
---Création de la database (IF NOT EXIST)
-
--- Création de la table product
-CREATE TABLE product (
+CERATE DATA
+CREATE TABLE IF NOT EXISTS product (
     id SERIAL PRIMARY KEY,
     num_facture VARCHAR(100) NOT NULL,
     designation VARCHAR(255) NOT NULL,
