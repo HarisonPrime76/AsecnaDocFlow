@@ -1,36 +1,49 @@
-<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://apache.org"
+         xmlns:xsi="http://w3.org"
+         xsi:schemaLocation="http://apache.org https://apache.org">
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.mycompany</groupId>
     <artifactId>AsecnaDocFlow</artifactId>
     <version>1.0-SNAPSHOT</version>
+
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
+        <javafx.version>21.0.9</javafx.version>
+        <javacpp.platform>windows-x86_64</javacpp.platform>
     </properties>
+
     <dependencies>
+        <!-- JavaFX 21 (Versions strictement alignées) -->
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-controls</artifactId>
-            <version>21.0.9</version>
+            <version>${javafx.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.1</version>
+            <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-fxml</artifactId>
-            <version>21.0.9</version>
+            <version>${javafx.version}</version>
         </dependency>
         <dependency>
-            <groupId>net.sourceforge.tess4j</groupId>
-            <artifactId>tess4j</artifactId>
-            <version>5.13.0</version>
-            <type>jar</type>
+            <groupId>net.sf.jacob-project</groupId>
+            <artifactId>jacob</artifactId>
+            <version>1.21</version>
         </dependency>
+
+        <!-- UI MaterialFX & Icônes FontAwesome -->
         <dependency>
-            <groupId>org.apache.pdfbox</groupId>
-            <artifactId>pdfbox</artifactId>
-            <version>3.0.1</version>
-            <type>jar</type>
+            <groupId>io.github.palexdev</groupId>
+            <artifactId>materialfx</artifactId>
+            <version>11.17.0</version>
         </dependency>
         <dependency>
             <groupId>org.kordamp.ikonli</groupId>
@@ -42,57 +55,199 @@
             <artifactId>ikonli-fontawesome5-pack</artifactId>
             <version>12.3.1</version>
         </dependency>
+
+        <!-- Base de données H2 embarquée -->
         <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
-            <version>42.7.14</version>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.2.224</version>
+        </dependency>
+
+        <!-- PDFBox (Lecture & Export PDF) & Logs SLF4J -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.1</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-simple</artifactId>
+            <version>2.0.12</version>
+        </dependency>
+
+        <!-- OpenCV / JavaCV allégé (Uniquement OpenCV Windows 64-bit) -->
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>javacv</artifactId>
+            <version>1.5.10</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.bytedeco</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>javacpp</artifactId>
+            <version>1.5.10</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>javacpp</artifactId>
+            <version>1.5.10</version>
+            <classifier>windows-x86_64</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>opencv</artifactId>
+            <version>4.9.0-1.5.10</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>opencv</artifactId>
+            <version>4.9.0-1.5.10</version>
+            <classifier>windows-x86_64</classifier>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>openblas</artifactId>
+            <version>0.3.26-1.5.10</version>
+        </dependency>
+        <dependency>
+            <groupId>org.bytedeco</groupId>
+            <artifactId>openblas</artifactId>
+            <version>0.3.26-1.5.10</version>
+            <classifier>windows-x86_64</classifier>
+        </dependency>
+
+        <!-- Tesseract OCR -->
+        <dependency>
+            <groupId>net.sourceforge.tess4j</groupId>
+            <artifactId>tess4j</artifactId>
+            <version>5.13.0</version>
         </dependency>
     </dependencies>
+
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>**/jacob-*-x86.dll</exclude>
+                </excludes>
+            </resource>
+        </resources>
+
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.8.0</version>
+                <version>3.13.0</version>
                 <configuration>
                     <release>21</release>
                 </configuration>
             </plugin>
 
-            <!-- 1. Création du Fat JAR compatible JavaFX, Ikonli et Tess4J -->
+            <!-- 1. Obfuscation ProGuard UNIQUEMENT sur le JAR applicatif -->
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.6.0</version>
+                <groupId>com.github.wvengen</groupId>
+                <artifactId>proguard-maven-plugin</artifactId>
+                <version>2.6.1</version>
                 <executions>
                     <execution>
                         <phase>package</phase>
                         <goals>
-                            <goal>shade</goal>
+                            <goal>proguard</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <obfuscate>true</obfuscate>
+                    <includeDependency>false</includeDependency>
+                    <injar>${project.build.finalName}.jar</injar>
+                    <outjar>${project.build.finalName}-obf.jar</outjar>
+                    <outputDirectory>${project.build.directory}</outputDirectory>
+                    <options>
+                        <option>-dontshrink</option>
+                        <option>-dontoptimize</option>
+                        <option>-dontnote</option>
+                        <option>-dontwarn</option>
+                        <option>-keepattributes Exceptions,InnerClasses,Signature,Deprecated,SourceFile,LineNumberTable,*Annotation*,Record</option>
+
+                        <option>-keep public class com.mycompany.asecnadocflow.Launcher { public static void main(java.lang.String[]); }</option>
+                        <option>-keep public class com.mycompany.asecnadocflow.App { *; }</option>
+                        <option>-keep class com.mycompany.asecnadocflow.config.** { *; }</option>
+                        <option>-keep class com.mycompany.asecnadocflow.controller.** { *; }</option>
+                        <option>-keep class com.mycompany.asecnadocflow.dao.** { *; }</option>
+                        <option>-keep class com.mycompany.asecnadocflow.model.** { *; }</option>
+                        <option>-keep class com.mycompany.asecnadocflow.service.** { *; }</option>
+                        <option>-keep class com.mycompany.asecnadocflow.util.** { *; }</option>
+                        <option>-keep class com.jacob.** { *; }</option>
+                        <option>-keepclassmembers class * { @javafx.fxml.FXML *; }</option>
+                    </options>
+                    <libs>
+                        <lib>${java.home}/jmods/java.base.jmod</lib>
+                        <lib>${java.home}/jmods/java.desktop.jmod</lib>
+                        <lib>${java.home}/jmods/java.sql.jmod</lib>
+                        <lib>${java.home}/jmods/java.logging.jmod</lib>
+                        <lib>${java.home}/jmods/java.naming.jmod</lib>
+                        <lib>${java.home}/jmods/java.xml.jmod</lib>
+                        <lib>${java.home}/jmods/jdk.unsupported.jmod</lib>
+                    </libs>
+                </configuration>
+            </plugin>
+
+            <!-- 2. Copie propre des dépendances intactes dans target/jpackage-input -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.6.1</version>
+                <executions>
+                    <execution>
+                        <id>copy-dependencies</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-dependencies</goal>
                         </goals>
                         <configuration>
-                            <filters>
-                                <filter>
-                                    <artifact>*:*</artifact>
-                                    <excludes>
-                                        <exclude>META-INF/*.SF</exclude>
-                                        <exclude>META-INF/*.DSA</exclude>
-                                        <exclude>META-INF/*.RSA</exclude>
-                                    </excludes>
-                                </filter>
-                            </filters>
-                            <transformers>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                                    <mainClass>com.mycompany.asecnadocflow.Launcher</mainClass>
-                                </transformer>
-                            </transformers>
+                            <outputDirectory>${project.build.directory}/jpackage-input</outputDirectory>
+                            <includeScope>runtime</includeScope>
+                            <excludeClassifiers>linux-x86_64,linux-arm64,macosx-x86_64,macosx-arm64,android-arm64,ios-arm64</excludeClassifiers>
                         </configuration>
                     </execution>
                 </executions>
             </plugin>
 
-            <!-- 2. Génération de l'installeur Windows AsecnaDocFlow-1.0.0.exe -->
+            <!-- 2b. Copie le JAR obfusqué dans target/jpackage-input -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-resources-plugin</artifactId>
+                <version>3.3.1</version>
+                <executions>
+                    <execution>
+                        <id>copy-obf-jar-for-jpackage</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.directory}/jpackage-input</outputDirectory>
+                            <resources>
+                                                                <resource>
+                                    <directory>${project.build.directory}</directory>
+                                    <includes>
+                                        <include>${project.build.finalName}-obf.jar</include>
+                                    </includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- 3. Création de l'installateur Windows 100% autonome -->
             <plugin>
                 <groupId>org.panteleyev</groupId>
                 <artifactId>jpackage-maven-plugin</artifactId>
@@ -100,17 +255,48 @@
                 <configuration>
                     <name>AsecnaDocFlow</name>
                     <appVersion>1.0.0</appVersion>
-                    <vendor>ASECNA</vendor>
+                    <vendor>BinaryCorporation</vendor>
                     <destination>${project.build.directory}/dist</destination>
-                    <input>${project.build.directory}</input>
-                    <mainJar>${project.build.finalName}.jar</mainJar>
+                    <input>${project.build.directory}/jpackage-input</input>
+                    <mainJar>${project.build.finalName}-obf.jar</mainJar>
                     <mainClass>com.mycompany.asecnadocflow.Launcher</mainClass>
-                    <type>EXE</type>
+                    <type>APP_IMAGE</type>
+                    <icon>${project.basedir}/src/main/resources/com/mycompany/asecnadocflow/Asset/Icon/app.ico</icon>
+                    <destination>${project.build.directory}/dist</destination>
+
+                    <winUpgradeUuid>8f4b2c10-9a3d-4e7b-b812-5c6d7e8f9a01</winUpgradeUuid>
                     <winDirChooser>true</winDirChooser>
                     <winMenu>true</winMenu>
                     <winShortcut>true</winShortcut>
+                    <addModules>
+                        <addModule>java.base</addModule>
+                        <addModule>java.desktop</addModule>
+                        <addModule>java.sql</addModule>
+                        <addModule>java.naming</addModule>
+                        <addModule>java.management</addModule>
+                        <addModule>java.scripting</addModule>
+                        <addModule>java.xml</addModule>
+                        <addModule>java.logging</addModule>
+                        <addModule>jdk.unsupported</addModule>
+                        <addModule>jdk.charsets</addModule>
+                        <addModule>jdk.crypto.ec</addModule>
+                    </addModules>
+                    <jlinkOptions>
+                        <jlinkOption>--strip-debug</jlinkOption>
+                        <jlinkOption>--no-man-pages</jlinkOption>
+                        <jlinkOption>--no-header-files</jlinkOption>
+                        <jlinkOption>--compress=zip-0</jlinkOption>
+                    </jlinkOptions>
+                    <javaOptions>
+                        <option>-Xmx768m</option>
+                        <option>-XX:+UseG1GC</option>
+                        <option>-XX:TieredStopAtLevel=1</option>
+                        <option>-Xshare:auto</option>
+                        <option>-Dfile.encoding=UTF-8</option>
+                    </javaOptions>
                 </configuration>
             </plugin>
+
             <plugin>
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-maven-plugin</artifactId>
@@ -127,3 +313,4 @@
         </plugins>
     </build>
 </project>
+

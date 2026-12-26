@@ -5,10 +5,15 @@
   <artifactId>AsecnaDocFlow</artifactId>
   <version>1.0-SNAPSHOT</version>
   <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.8.0</version>
+        <version>3.13.0</version>
         <configuration>
           <release>21</release>
         </configuration>
@@ -30,6 +35,9 @@
                     <exclude>META-INF/*.SF</exclude>
                     <exclude>META-INF/*.DSA</exclude>
                     <exclude>META-INF/*.RSA</exclude>
+                    <exclude>linux-*/**</exclude>
+                    <exclude>darwin/**</exclude>
+                    <exclude>win32-x86/**</exclude>
                   </excludes>
                 </filter>
               </filters>
@@ -44,6 +52,79 @@
         </executions>
       </plugin>
       <plugin>
+        <groupId>com.github.wvengen</groupId>
+        <artifactId>proguard-maven-plugin</artifactId>
+        <version>2.6.1</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals>
+              <goal>proguard</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <obfuscate>true</obfuscate>
+          <injar>${project.build.finalName}.jar</injar>
+          <outjar>${project.build.finalName}-obf.jar</outjar>
+          <outputDirectory>${project.build.directory}</outputDirectory>
+          <options>
+            <option>-dontshrink</option>
+            <option>-dontoptimize</option>
+            <option>-dontnote</option>
+            <option>-dontwarn</option>
+            <option>-keepattributes Exceptions,InnerClasses,Signature,Deprecated,SourceFile,LineNumberTable,*Annotation*</option>
+            <option>-keep class javafx.** { *; }</option>
+            <option>-keep class com.sun.** { *; }</option>
+            <option>-keep class io.github.palexdev.** { *; }</option>
+            <option>-keep class org.kordamp.** { *; }</option>
+            <option>-keep class org.bytedeco.** { *; }</option>
+            <option>-keep class net.sourceforge.tess4j.** { *; }</option>
+            <option>-keep class com.sun.jna.** { *; }</option>
+            <option>-keep class org.h2.** { *; }</option>
+            <option>-keep class org.apache.** { *; }</option>
+            <option>-keep public class com.mycompany.asecnadocflow.Launcher { public static void main(java.lang.String[]); }</option>
+            <option>-keep public class com.mycompany.asecnadocflow.App { *; }</option>
+            <option>-keep class com.mycompany.asecnadocflow.controller.** { *; }</option>
+            <option>-keep class com.mycompany.asecnadocflow.model.** { *; }</option>
+            <option>-keepclassmembers class * { @javafx.fxml.FXML *; }</option>
+          </options>
+          <libs>
+            <lib>${java.home}/jmods/java.base.jmod</lib>
+            <lib>${java.home}/jmods/java.desktop.jmod</lib>
+            <lib>${java.home}/jmods/java.sql.jmod</lib>
+            <lib>${java.home}/jmods/java.logging.jmod</lib>
+            <lib>${java.home}/jmods/java.naming.jmod</lib>
+            <lib>${java.home}/jmods/java.xml.jmod</lib>
+            <lib>${java.home}/jmods/jdk.unsupported.jmod</lib>
+          </libs>
+        </configuration>
+      </plugin>
+      <plugin>
+        <artifactId>maven-resources-plugin</artifactId>
+        <version>3.3.1</version>
+        <executions>
+          <execution>
+            <id>copy-obf-jar-for-jpackage</id>
+            <phase>package</phase>
+            <goals>
+              <goal>copy-resources</goal>
+            </goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/jpackage-input</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.build.directory}</directory>
+                  <includes>
+                    <include>${project.build.finalName}-obf.jar</include>
+                  </includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
         <groupId>org.panteleyev</groupId>
         <artifactId>jpackage-maven-plugin</artifactId>
         <version>1.6.5</version>
@@ -52,13 +133,30 @@
           <appVersion>1.0.0</appVersion>
           <vendor>ASECNA</vendor>
           <destination>${project.build.directory}/dist</destination>
-          <input>${project.build.directory}</input>
-          <mainJar>${project.build.finalName}.jar</mainJar>
+          <input>${project.build.directory}/jpackage-input</input>
+          <mainJar>${project.build.finalName}-obf.jar</mainJar>
           <mainClass>com.mycompany.asecnadocflow.Launcher</mainClass>
           <type>EXE</type>
           <winDirChooser>true</winDirChooser>
           <winMenu>true</winMenu>
           <winShortcut>true</winShortcut>
+          <addModules>
+            <addModule>java.base</addModule>
+            <addModule>java.desktop</addModule>
+            <addModule>java.sql</addModule>
+            <addModule>java.naming</addModule>
+            <addModule>java.management</addModule>
+            <addModule>java.scripting</addModule>
+            <addModule>java.xml</addModule>
+            <addModule>java.logging</addModule>
+            <addModule>jdk.unsupported</addModule>
+            <addModule>jdk.charsets</addModule>
+          </addModules>
+          <javaOptions>
+            <option>-Xmx768m</option>
+            <option>-XX:+UseG1GC</option>
+            <option>-Dfile.encoding=UTF-8</option>
+          </javaOptions>
         </configuration>
       </plugin>
       <plugin>
@@ -78,7 +176,9 @@
   </build>
   <properties>
     <maven.compiler.target>21</maven.compiler.target>
+    <javacpp.platform>windows-x86_64</javacpp.platform>
     <maven.compiler.source>21</maven.compiler.source>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <javafx.version>21.0.9</javafx.version>
   </properties>
 </project>

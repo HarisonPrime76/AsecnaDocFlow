@@ -9,223 +9,286 @@ package com.mycompany.asecnadocflow.dao;
  */
 
 import com.mycompany.asecnadocflow.config.DBConnect;
+import com.mycompany.asecnadocflow.dao.query.Query;
+import com.mycompany.asecnadocflow.dao.query.Query.RequeteSql;
+import com.mycompany.asecnadocflow.model.Bordereau;
 import com.mycompany.asecnadocflow.model.Product;
 import com.mycompany.asecnadocflow.util.DateUtil;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 
 public class ProductDAO {
 
-    private static final String SQL_INSERT =
-            "INSERT INTO product (num_facture, designation, quantite, prix_unitaire, prix_total, fournisseur, lieu_reception, date_reception) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
-    private static final String SQL_UPDATE =
-            "UPDATE product SET num_facture = ?, designation = ?, quantite = ?, prix_unitaire = ?, prix_total = ?, fournisseur = ?, lieu_reception = ?, date_reception = ? WHERE id = ?";
-    private static final String SQL_DELETE =
-            "DELETE FROM product WHERE id = ?";
-    private static final String SQL_SELECT_PAGINATED =
-            "SELECT * FROM product ORDER BY id DESC LIMIT ? OFFSET ?";
-    private static final String SQL_COUNT = 
-            "SELECT COUNT(*) FROM product";
-    private static final String SQL_SEARCH_PAGINATED =
-        "SELECT * FROM product WHERE LOWER(num_facture) LIKE LOWER(?) OR LOWER(designation) LIKE LOWER(?) OR LOWER(fournisseur) LIKE LOWER(?) OR LOWER(lieu_reception) LIKE LOWER(?) ORDER BY id DESC LIMIT ? OFFSET ?";
-    private static final String SQL_COUNT_SEARCH =
-        "SELECT COUNT(*) FROM product WHERE LOWER(num_facture) LIKE LOWER(?) OR LOWER(designation) LIKE LOWER(?) OR LOWER(fournisseur) LIKE LOWER(?) OR LOWER(lieu_reception) LIKE LOWER(?)";
-    private static final String SQL_FIND_BY_NUM_FACTURE =
-            "SELECT * FROM product WHERE num_facture = ? ORDER BY id ASC";
-
-    public boolean insert(Product product) {
-        try (Connection conn = DBConnect.getConnection();
-             PreparedStatement prep = conn.prepareStatement(SQL_INSERT)) {
-            remplirStatement(prep, product);
-            return prep.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("Erreur d'insertion : " + e.getMessage());
-            return false;
-        }
+    @FunctionalInterface
+    private interface ParamBinder {
+        void bind(PreparedStatement ps) throws SQLException;
     }
 
-    public int insertBatch(List<Product> products) {
-        if (products == null || products.isEmpty()) return 0;
+    @FunctionalInterface
+    private interface RowMapper<T> {
+        T map(ResultSet rs) throws SQLException;
+    }
 
-        try (Connection conn = DBConnect.getConnection()) {
-            conn.setAutoCommit(false);
-            try (PreparedStatement prep = conn.prepareStatement(SQL_INSERT)) {
-                for (Product product : products) {
-                    remplirStatement(prep, product);
-                    prep.addBatch();
-                }
-                int[] resultats = prep.executeBatch();
-                conn.commit();
-
-                int totalAjouts = 0;
-                for (int res : resultats) {
-                    if (res >= 0 || res == PreparedStatement.SUCCESS_NO_INFO) {
-                        totalAjouts++;
-                    }
-                }
-                return totalAjouts;
-            } catch (SQLException e) {
-                conn.rollback();
-                System.err.println("Rollback lors de l'insertion par lot : " + e.getMessage());
-                return 0;
-            } finally {
-                conn.setAutoCommit(true);
+    public ResultatDao insertBatchAtomique(String numFacture, List<Product> products) {
+        if (products == null || products.isEmpty()) return new ResultatDao.Succes(0);
+        String numPropre = Objects.requireNonNullElse(numFacture, "").strip();
+        return TransactionRunner.executerResultat(numPropre, conn -> {
+            if (existe(conn, Query.SQL_EXISTS_NUM_FACTURE, ps -> ps.setString(1, numPropre))) {
+                return new ResultatDao.Doublon(numPropre);
             }
-        } catch (SQLException e) {
-            System.err.println("Erreur de connexion Batch : " + e.getMessage());
-            return 0;
-        }
+            Product premier = products.getFirst();
+            int bordereauId = insererNouveauBordereau(conn, new Bordereau(
+                    0, numPropre, premier.getDateBordereau(),
+                    premier.getReference(), premier.getOrigine(),
+                    premier.isOcr(), premier.getSourceType()
+            ));
+            return new ResultatDao.Succes(executerBatchProduits(conn, bordereauId, products));
+        });
     }
 
-    public boolean update(Product product) {
-        try (Connection conn = DBConnect.getConnection();
-             PreparedStatement prep = conn.prepareStatement(SQL_UPDATE)) {
-            remplirStatement(prep, product);
-            prep.setInt(9, product.getId());
-            return prep.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("Erreur de modification : " + e.getMessage());
-            return false;
+    public ResultatDao updateAtomique(Product product) {
+        if (product == null || product.getId() <= 0) {
+            return new ResultatDao.Introuvable(product != null ? product.getId() : 0);
         }
+        String numPropre = Objects.requireNonNullElse(product.getNumFacture(), "").strip();
+        String sqlProd = Query.sqlPour(new RequeteSql.Ecriture(RequeteSql.Ecriture.Kind.UPDATE_PRODUIT));
+        String sqlBord = Query.sqlPour(new RequeteSql.Ecriture(RequeteSql.Ecriture.Kind.UPDATE_BORDEREAU));
+        return TransactionRunner.executerResultat(numPropre, conn -> {
+            if (product.getBordereauId() > 0 && existe(conn, Query.SQL_EXISTS_NUM_FACTURE_AUTRE_BORDEREAU, ps -> {
+                ps.setString(1, numPropre);
+                ps.setInt(2, product.getBordereauId());
+            })) {
+                return new ResultatDao.Doublon(numPropre);
+            }
+            int modifiees = executerUpdate(conn, sqlProd, ps -> {
+                lierChampsProduit(ps, product);
+                ps.setInt(8, product.getId());
+            });
+            if (modifiees == 0) return new ResultatDao.Introuvable(product.getId());
+
+            if (product.getBordereauId() > 0) {
+                executerUpdate(conn, sqlBord, ps -> {
+                    ps.setString(1, numPropre);
+                    ps.setString(2, product.getDateBordereau() != null ? product.getDateBordereau().toString() : "");
+                    ps.setString(3, Objects.requireNonNullElse(product.getReference(), "").strip());
+                    ps.setString(4, Objects.requireNonNullElse(product.getOrigine(), "").strip());
+                    ps.setInt(5, product.getBordereauId());
+                });
+            }
+            return new ResultatDao.Succes(modifiees);
+        });
     }
 
-    public boolean delete(int id) {
-        try (Connection conn = DBConnect.getConnection();
-             PreparedStatement prep = conn.prepareStatement(SQL_DELETE)) {
-            prep.setInt(1, id);
-            return prep.executeUpdate() > 0;
-        } catch (SQLException e) {
-            System.err.println("Erreur de suppression : " + e.getMessage());
-            return false;
-        }
+    public ResultatDao deleteAtomique(int produitId) {
+        if (produitId <= 0) return new ResultatDao.Introuvable(produitId);
+        String sqlDel = Query.sqlPour(new RequeteSql.Ecriture(RequeteSql.Ecriture.Kind.DELETE_PRODUIT));
+        String sqlClean = Query.sqlPour(new RequeteSql.Ecriture(RequeteSql.Ecriture.Kind.CLEAN_EMPTY_BORDEREAU));
+        return TransactionRunner.executerResultat("", conn -> {
+            int supprimees = executerUpdate(conn, sqlDel, ps -> ps.setInt(1, produitId));
+            if (supprimees == 0) return new ResultatDao.Introuvable(produitId);
+            try (Statement st = conn.createStatement()) {
+                st.executeUpdate(sqlClean);
+            }
+            return new ResultatDao.Succes(supprimees);
+        });
+    }
+
+    public Optional<Product> findById(int id) {
+        if (id <= 0) return Optional.empty();
+        String sql = """
+                SELECT p.*, b.num_facture, b.date_bordereau, b.reference, b.origine, b.is_ocr
+                FROM product p INNER JOIN bordereau b ON p.bordereau_id = b.id
+                WHERE p.id = ? LIMIT 1
+                """;
+        return lister(sql, ps -> ps.setInt(1, id), this::mapResultSet).stream().findFirst();
     }
 
     public List<Product> findAllPaginated(int page, int numberPerPage) {
-        List<Product> productList = new ArrayList<>();
-        int offset = Math.max(0, (page - 1) * numberPerPage);
+        return lister(Query.SQL_SELECT_PAGINATED, ps -> {
+            ps.setInt(1, numberPerPage);
+            ps.setInt(2, Math.max(0, (page - 1) * numberPerPage));
+        }, this::mapResultSet);
+    }
 
-        try (Connection conn = DBConnect.getConnection();
-             PreparedStatement prep = conn.prepareStatement(SQL_SELECT_PAGINATED)) {
-            prep.setInt(1, numberPerPage);
-            prep.setInt(2, offset);
+    public List<Product> findByNumFacture(String numFacture) {
+        return lister(Query.SQL_FIND_BY_NUM_FACTURE,
+                ps -> ps.setString(1, Objects.requireNonNullElse(numFacture, "").strip()),
+                this::mapResultSet);
+    }
 
-            try (ResultSet rs = prep.executeQuery()) {
-                while (rs.next()) {
-                    productList.add(mapResultSetToProduct(rs));
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("Erreur SQL dans findAllPaginated : " + e.getMessage());
-        }
-        return productList;
+    public List<String> findAllDistinctNumFactures() {
+        return lister(Query.SQL_DISTINCT_FACTURES, ps -> {}, rs -> rs.getString("num_facture"));
+    }
+
+    public List<Product> findRecentFacturesGrouped(int limit) {
+        return lister(Query.SQL_FIND_RECENT_FACTURES, ps -> ps.setInt(1, limit), rs -> {
+            Product p = new Product();
+            p.setBordereauId(rs.getInt("bordereau_id"));
+            p.setNumFacture(rs.getString("num_facture"));
+            p.setDateBordereau(DateUtil.parseFlexible(rs.getString("date_bordereau")));
+            p.setReference(rs.getString("reference"));
+            p.setOrigine(rs.getString("origine"));
+            p.setOcr(rs.getBoolean("is_ocr"));
+            p.setSourceType(rs.getString("source_type"));
+            p.setEstRecent(rs.getBoolean("est_recent"));
+            p.setDesignation(rs.getString("designation"));
+            p.setQuantite(rs.getInt("quantite"));
+            p.setPrixTotal(rs.getInt("prix_total"));
+            return p;
+        });
+    }
+
+    public List<Product> searchPaginated(String motCle, int page, int numberPerPage) {
+        String motif = motifRecherche(motCle);
+        return lister(Query.SQL_SEARCH_PAGINATED, ps -> {
+            for (int i = 1; i <= 5; i++) ps.setString(i, motif);
+            ps.setInt(6, numberPerPage);
+            ps.setInt(7, Math.max(0, (page - 1) * numberPerPage));
+        }, this::mapResultSet);
     }
 
     public int countAll() {
-        try (Connection conn = DBConnect.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(SQL_COUNT);
-             ResultSet rs = pstmt.executeQuery()) {
-            return rs.next() ? rs.getInt(1) : 0;
+        return (int) scalaire(Query.sqlPour(new RequeteSql.Compteur(RequeteSql.Compteur.Kind.TOTAL_PRODUITS)), ps -> {});
+    }
+
+    public int countDistinctFactures() {
+        return (int) scalaire(Query.sqlPour(new RequeteSql.Compteur(RequeteSql.Compteur.Kind.FACTURES_DISTINCTES)), ps -> {});
+    }
+
+    public int countAnomaliesOcr() {
+        return (int) scalaire(Query.sqlPour(new RequeteSql.Compteur(RequeteSql.Compteur.Kind.ANOMALIES_OCR)), ps -> {});
+    }
+
+    public long sumTotalMontant() {
+        return scalaire(Query.SQL_SUM_MONTANT, ps -> {});
+    }
+
+    public int countByKeyword(String motCle) {
+        String motif = motifRecherche(motCle);
+        return (int) scalaire(Query.SQL_COUNT_BY_KEYWORD, ps -> {
+            for (int i = 1; i <= 5; i++) ps.setString(i, motif);
+        });
+    }
+
+    public boolean existsByNumFacture(String numFacture) {
+        if (numFacture == null || numFacture.isBlank()) return false;
+        try (Connection conn = DBConnect.getConnection()) {
+            return existe(conn, Query.SQL_EXISTS_NUM_FACTURE, ps -> ps.setString(1, numFacture.strip()));
         } catch (SQLException e) {
-            System.err.println("Erreur comptage : " + e.getMessage());
-            return 0;
+            return false;
         }
     }
 
-    private void remplirStatement(PreparedStatement prep, Product product) throws SQLException {
-        prep.setString(1, product.getNumFacture());
-        prep.setString(2, product.getDesignation());
-        prep.setInt(3, product.getQuantite());
-        prep.setDouble(4, product.getPrixUnitaire());
-        prep.setDouble(5, product.getPrixTotal());
-        prep.setString(6, product.getFournisseur());
-        prep.setString(7, product.getLieuReception());
-        prep.setString(8, product.getDateReception() != null ? product.getDateReception().toString() : "");
+    private <T> List<T> lister(String sql, ParamBinder binder, RowMapper<T> mapper) {
+        List<T> out = new ArrayList<>();
+        try (Connection conn = DBConnect.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            binder.bind(ps);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) out.add(mapper.map(rs));
+            }
+        } catch (SQLException ignored) {}
+        return List.copyOf(out);
     }
 
-    private Product mapResultSetToProduct(ResultSet rs) throws SQLException {
-        return new Product(
-                rs.getInt("id"),
-                rs.getString("num_facture"),
-                rs.getString("designation"),
-                rs.getInt("quantite"),
-                rs.getDouble("prix_unitaire"),
-                rs.getString("fournisseur"),
-                rs.getString("lieu_reception"),
-                DateUtil.parseFlexible(rs.getString("date_reception"))
+    private long scalaire(String sql, ParamBinder binder) {
+        try (Connection conn = DBConnect.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            binder.bind(ps);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        } catch (SQLException e) {
+            return 0L;
+        }
+    }
+
+    private boolean existe(Connection conn, String sql, ParamBinder binder) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            binder.bind(ps);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    private int executerUpdate(Connection conn, String sql, ParamBinder binder) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            binder.bind(ps);
+            return ps.executeUpdate();
+        }
+    }
+
+    private int insererNouveauBordereau(Connection conn, Bordereau b) throws SQLException {
+        String sql = Query.sqlPour(new RequeteSql.Ecriture(RequeteSql.Ecriture.Kind.INSERT_BORDEREAU));
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, Objects.requireNonNullElse(b.getNumFacture(), "").strip());
+            ps.setString(2, b.getDateBordereau() != null ? b.getDateBordereau().toString() : "");
+            ps.setString(3, Objects.requireNonNullElse(b.getReference(), "").strip());
+            ps.setString(4, Objects.requireNonNullElse(b.getOrigine(), "").strip());
+            ps.setBoolean(5, b.isOcr());
+            ps.setString(6, b.getSourceType());
+            ps.executeUpdate();
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (keys.next()) return keys.getInt(1);
+            }
+        }
+        throw new SQLException("Impossible de créer le bordereau " + b.getNumFacture());
+    }
+
+    private int executerBatchProduits(Connection conn, int bordereauId, List<Product> products) throws SQLException {
+        String sql = Query.sqlPour(new RequeteSql.Ecriture(RequeteSql.Ecriture.Kind.INSERT_PRODUIT));
+        int ajouts = 0;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            for (Product p : products) {
+                ps.setInt(1, bordereauId);
+                ps.setString(2, p.getDesignation());
+                ps.setInt(3, p.getQuantite());
+                ps.setInt(4, p.getPrixUnitaire());
+                ps.setInt(5, p.getPrixTotal());
+                ps.setString(6, p.getObservation());
+                ps.setString(7, p.getPoids());
+                ps.setString(8, p.getColisage());
+                ps.addBatch();
+            }
+            for (int r : ps.executeBatch()) {
+                if (r >= 0 || r == Statement.SUCCESS_NO_INFO) ajouts++;
+            }
+        }
+        return ajouts;
+    }
+
+    private static void lierChampsProduit(PreparedStatement ps, Product p) throws SQLException {
+        ps.setString(1, p.getDesignation());
+        ps.setInt(2, p.getQuantite());
+        ps.setInt(3, p.getPrixUnitaire());
+        ps.setInt(4, p.getPrixTotal());
+        ps.setString(5, p.getObservation());
+        ps.setString(6, p.getPoids());
+        ps.setString(7, p.getColisage());
+    }
+
+    private static String motifRecherche(String motCle) {
+        return "%" + Objects.requireNonNullElse(motCle, "").strip().toLowerCase(Locale.ROOT) + "%";
+    }
+
+    private Product mapResultSet(ResultSet rs) throws SQLException {
+        Product p = new Product(
+                rs.getInt("id"), rs.getInt("bordereau_id"), rs.getString("designation"),
+                rs.getInt("quantite"), rs.getInt("prix_unitaire"),
+                rs.getString("observation"), rs.getString("poids"), rs.getString("colisage")
         );
+        p.setPrixTotal(rs.getInt("prix_total"));
+        p.setNumFacture(rs.getString("num_facture"));
+        p.setDateBordereau(DateUtil.parseFlexible(rs.getString("date_bordereau")));
+        p.setReference(rs.getString("reference"));
+        p.setOrigine(rs.getString("origine"));
+        p.setOcr(rs.getBoolean("is_ocr"));
+        return p;
     }
-
-public List<Product> searchPaginated(String keyword, int page, int numberPerPage) {
-    List<Product> productList = new ArrayList<>();
-    int offset = Math.max(0, (page - 1) * numberPerPage);
-    String pattern = "%" + keyword.trim() + "%";
-
-    try (Connection conn = DBConnect.getConnection();
-         PreparedStatement prep = conn.prepareStatement(SQL_SEARCH_PAGINATED)) {
-
-        prep.setString(1, pattern);
-        prep.setString(2, pattern);
-        prep.setString(3, pattern);
-        prep.setString(4, pattern);
-        prep.setInt(5, numberPerPage);
-        prep.setInt(6, offset);
-
-        try (ResultSet rs = prep.executeQuery()) {
-            while (rs.next()) {
-                productList.add(mapResultSetToProduct(rs));
-            }
-        }
-    } catch (SQLException e) {
-        System.err.println("Erreur SQL dans searchPaginated : " + e.getMessage());
-    }
-    return productList;
-}
-
-public int countByKeyword(String keyword) {
-    String pattern = "%" + keyword.trim() + "%";
-
-    try (Connection conn = DBConnect.getConnection();
-         PreparedStatement prep = conn.prepareStatement(SQL_COUNT_SEARCH)) {
-
-        prep.setString(1, pattern);
-        prep.setString(2, pattern);
-        prep.setString(3, pattern);
-        prep.setString(4, pattern);
-
-        try (ResultSet rs = prep.executeQuery()) {
-            return rs.next() ? rs.getInt(1) : 0;
-        }
-    } catch (SQLException e) {
-        System.err.println("Erreur comptage recherche : " + e.getMessage());
-        return 0;
-    }
-}
-
-    public List<Product> findByNumFacture(String numFacture) {
-        List<Product> productList = new ArrayList<>();
-        if (numFacture == null || numFacture.trim().isEmpty()) {
-            return productList;
-        }
-
-        try (Connection conn = DBConnect.getConnection();
-             PreparedStatement prep = conn.prepareStatement(SQL_FIND_BY_NUM_FACTURE)) {
-
-            prep.setString(1, numFacture.trim());
-            try (ResultSet rs = prep.executeQuery()) {
-                while (rs.next()) {
-                    productList.add(mapResultSetToProduct(rs));
-                }
-            }
-        } catch (SQLException e) {
-            System.err.println("Erreur SQL dans findByNumFacture : " + e.getMessage());
-        }
-        return productList;
-    }
-
-
 }

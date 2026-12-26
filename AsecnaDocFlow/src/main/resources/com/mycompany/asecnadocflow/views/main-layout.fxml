@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import io.github.palexdev.materialfx.controls.MFXButton?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Tooltip?>
+<?import javafx.scene.image.Image?>
+<?import javafx.scene.image.ImageView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+<BorderPane prefHeight="768.0" prefWidth="1240.0" styleClass="app-shell" stylesheets="@../styles/style.css" xmlns="http://javafx.com" xmlns:fx="http://javafx.com" fx:controller="com.mycompany.asecnadocflow.controller.MainLayoutController">
+           
+   <!-- Barre Latérale Gauche Pleine Hauteur -->
+   <left>
+      <VBox fx:id="sidebarContainer" maxWidth="72.0" minWidth="72.0" prefWidth="72.0" spacing="12.0" styleClass="modern-sidebar">
+         <padding>
+            <Insets bottom="18.0" left="12.0" right="12.0" top="18.0" />
+         </padding>
+         <children>
+            <!-- En-tête Sidebar : Logo ASECNA -->
+            <HBox alignment="CENTER_LEFT" spacing="10.0" styleClass="sidebar-brand">
+               <padding>
+                  <Insets bottom="12.0" left="4.0" right="4.0" top="2.0" />
+               </padding>
+               <children>
+                  <ImageView fitHeight="40.0" fitWidth="40.0" pickOnBounds="true" preserveRatio="true">
+                     <image>
+                        <Image url="@../Asset/logo-asecna-2022.png" />
+                     </image>
+                  </ImageView>
+                  <VBox fx:id="brandTextBox" managed="false" spacing="1.0" visible="false" HBox.hgrow="ALWAYS">
+                     <children>
+                        <Label style="-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #0F172A;" text="ASECNA DocFlow" />
+                        <Label style="-fx-font-size: 11px; -fx-text-fill: #64748B;" text="version 1.0" />
+                     </children>
+                  </VBox>
+               </children>
+            </HBox>
+
+            <!-- Menu de navigation principal -->
+            <VBox alignment="TOP_CENTER" spacing="10.0" VBox.vgrow="ALWAYS">
+               <children>
+                  <MFXButton fx:id="navDashboardBtn" alignment="CENTER" contentDisplay="GRAPHIC_ONLY" maxWidth="1.7976931348623157E308" onAction="#ouvrirDashboard" styleClass="modern-nav-item, modern-nav-item-active" text="Tableau de bord">
+                     <graphic>
+                        <FontIcon iconLiteral="fas-th-large" iconSize="18" />
+                     </graphic>
+                     <tooltip>
+                        <Tooltip text="Tableau de bord" />
+                     </tooltip>
+                  </MFXButton>
+
+                  <MFXButton fx:id="navFacturesBtn" alignment="CENTER" contentDisplay="GRAPHIC_ONLY" maxWidth="1.7976931348623157E308" onAction="#ouvrirFactures" styleClass="modern-nav-item" text="Mes factures">
+                     <graphic>
+                        <FontIcon iconLiteral="fas-file-alt" iconSize="18" />
+                     </graphic>
+                     <tooltip>
+                        <Tooltip text="Mes factures" />
+                     </tooltip>
+                  </MFXButton>
+
+                  <MFXButton fx:id="navAjoutBtn" alignment="CENTER" contentDisplay="GRAPHIC_ONLY" maxWidth="1.7976931348623157E308" onAction="#ouvrirAjoutDocument" styleClass="modern-nav-item" text="Nouvel ajout">
+                     <graphic>
+                        <FontIcon iconLiteral="fas-plus-circle" iconSize="18" />
+                     </graphic>
+                     <tooltip>
+                        <Tooltip text="Nouvel ajout / OCR" />
+                     </tooltip>
+                  </MFXButton>
+               </children>
+            </VBox>
+
+            <!-- Bouton bascule pour déplier/replier le menu -->
+            <Region prefHeight="8.0" />
+            <MFXButton fx:id="btnToggleSidebar" alignment="CENTER" contentDisplay="GRAPHIC_ONLY" maxWidth="1.7976931348623157E308" onAction="#basculerSidebar" styleClass="modern-nav-toggle" text="Réduire le menu">
+               <graphic>
+                  <FontIcon fx:id="toggleSidebarIcon" iconLiteral="fas-chevron-right" iconSize="13" />
+               </graphic>
+               <tooltip>
+                  <Tooltip text="Déplier / Replier le menu" />
+               </tooltip>
+            </MFXButton>
+         </children>
+      </VBox>
+   </left>
+
+   <!-- Zone Centrale : Occupe 100 % de la hauteur (Topbar supprimée) -->
+   <center>
+      <StackPane fx:id="viewContainer" minWidth="0.0" style="-fx-background-color: #FFFFFF; -fx-padding: 18 22 18 22;" />
+   </center>
+</BorderPane>

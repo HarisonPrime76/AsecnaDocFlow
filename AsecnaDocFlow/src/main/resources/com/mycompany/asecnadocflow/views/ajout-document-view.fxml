@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import io.github.palexdev.materialfx.controls.MFXButton?>
+<?import io.github.palexdev.materialfx.controls.MFXCheckbox?>
+<?import io.github.palexdev.materialfx.controls.MFXProgressSpinner?>
+<?import io.github.palexdev.materialfx.controls.MFXTextField?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.DatePicker?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.RowConstraints?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+<?import org.kordamp.ikonli.javafx.FontIcon?>
+
+
+<VBox minWidth="0.0" spacing="16.0" xmlns="http://javafx.com" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.mycompany.asecnadocflow.controller.AjoutDocumentController">
+   <children>
+      <!-- Titre directement en dehors, exactement comme dans Factures et Dashboard -->
+      <Label styleClass="page-title" text="Nouvel ajout" />
+
+        <StackPane minWidth="0.0" VBox.vgrow="ALWAYS">
+           <Label styleClass="page-title" text="Nouvel ajout" />
+            <children>
+
+              <VBox minWidth="0.0" spacing="10.0" styleClass="card-panel">
+                 <children>
+
+                    <!-- En-tête identique à factures-view.fxml avec les 2 boutons d'acquisition -->
+                    <HBox alignment="CENTER_LEFT" spacing="10.0">
+                       <children>
+
+                          <VBox spacing="2.0">
+                             <children>
+                                <HBox alignment="CENTER_LEFT" spacing="8.0">
+                                   <children>
+                                      <Label style="-fx-font-size: 16px; -fx-font-weight: bold; -fx-text-fill: #0F172A;" text="Nouvel enregistrement de bordereau" />
+                                      <Label fx:id="sourceBadgeLabel" styleClass="invoice-pill" text="Saisie manuelle" />
+                                   </children>
+                                </HBox>
+                                <Label style="-fx-font-size: 11.5px; -fx-text-fill: #64748B;" text="Saisissez manuellement ou importez/numérisez un document pour pré-remplir automatiquement" />
+                             </children>
+                          </VBox>
+                          <Region HBox.hgrow="ALWAYS" />
+
+                          <MFXButton onAction="#handleImporterFichier" styleClass="btn-primary" text=" Importer un fichier">
+                             <graphic>
+                                <FontIcon iconColor="#ffffff" iconLiteral="fas-cloud-upload-alt" iconSize="13" />
+                             </graphic>
+                          </MFXButton>
+
+                          <MFXButton onAction="#handleScannerImprimante" styleClass="secondary-btn" text=" Scanner depuis l'imprimante">
+                             <graphic>
+                                <FontIcon iconColor="#0063B1" iconLiteral="fas-print" iconSize="14" />
+                             </graphic>
+                          </MFXButton>
+                       </children>
+                    </HBox>
+
+                    <!-- Section 1 : Informations générales du bordereau -->
+                    <VBox spacing="10.0" style="-fx-background-color: #F8FAFC; -fx-padding: 12 14 12 14; -fx-background-radius: 10; -fx-border-color: #F1F5F9; -fx-border-radius: 10;">
+                       <children>
+                          <Label style="-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #0F172A;" text="1. Informations générales du bordereau" />
+                          <GridPane hgap="12.0" vgap="10.0">
+                             <columnConstraints>
+                                <ColumnConstraints hgrow="SOMETIMES" percentWidth="25.0" />
+                                <ColumnConstraints hgrow="SOMETIMES" percentWidth="25.0" />
+                                <ColumnConstraints hgrow="SOMETIMES" percentWidth="25.0" />
+                                <ColumnConstraints hgrow="SOMETIMES" percentWidth="25.0" />
+                             </columnConstraints>
+                             <rowConstraints>
+                                <RowConstraints vgrow="SOMETIMES" />
+                                <RowConstraints vgrow="SOMETIMES" />
+                             </rowConstraints>
+                             <children>
+                                <MFXTextField fx:id="numFactureField" floatingText="N° Facture *" maxWidth="1.7976931348623157E308" styleClass="mfx-custom-field" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+                                <DatePicker fx:id="dateBordereauPicker" maxWidth="1.7976931348623157E308" prefHeight="38.0" promptText="Date bordereau" styleClass="mfx-custom-field" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+                                <MFXTextField fx:id="origineField" floatingText="Origine" maxWidth="1.7976931348623157E308" styleClass="mfx-custom-field" GridPane.columnIndex="2" GridPane.rowIndex="0" />
+                                <MFXTextField fx:id="referenceField" floatingText="Références" maxWidth="1.7976931348623157E308" styleClass="mfx-custom-field" GridPane.columnIndex="3" GridPane.rowIndex="0" />
+
+                                <MFXTextField fx:id="observationField" floatingText="Observation" maxWidth="1.7976931348623157E308" styleClass="mfx-custom-field" GridPane.columnIndex="0" GridPane.columnSpan="2" GridPane.rowIndex="1" />
+                                <MFXTextField fx:id="poidsField" floatingText="Poids" maxWidth="1.7976931348623157E308" styleClass="mfx-custom-field" GridPane.columnIndex="2" GridPane.rowIndex="1" />
+                                <MFXTextField fx:id="colisageField" floatingText="Colisage" maxWidth="1.7976931348623157E308" styleClass="mfx-custom-field" GridPane.columnIndex="3" GridPane.rowIndex="1" />
+                             </children>
+                          </GridPane>
+                       </children>
+                    </VBox>
+
+                    <!-- Barre d'outils du tableau : Sélection groupée + Ajout de ligne (sans recherche ni filtre) -->
+                    <HBox alignment="CENTER_LEFT" spacing="10.0" style="-fx-background-color: #F8FAFC; -fx-padding: 8 12 8 12; -fx-background-radius: 10; -fx-border-color: #F1F5F9; -fx-border-radius: 10;">
+                       <children>
+                          <MFXCheckbox fx:id="selectAllCheckBox" styleClass="mfx-custom-checkbox" text="Tout sélectionner" />
+                          <MFXButton fx:id="deleteGroupBtn" disable="true" onAction="#supprimerLignesSelectionnees" styleClass="btn-danger, btn-icon" text="">
+                             <graphic>
+                                <FontIcon iconColor="#ffffff" iconLiteral="fas-trash-alt" iconSize="13" />
+                             </graphic>
+                          </MFXButton>
+
+                          <Label fx:id="compteurArticlesLabel" style="-fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #334155;" text="Articles (0)" />
+                          <Label style="-fx-font-size: 11.5px; -fx-text-fill: #64748B;" text="(Double-cliquez sur une cellule pour modifier)" />
+                          <Region HBox.hgrow="ALWAYS" />
+
+                          <MFXButton onAction="#ajouterLigneVide" styleClass="secondary-btn" text="+ Ajouter une ligne" />
+                       </children>
+                    </HBox>
+
+                    <!-- Tableau Moderne avec colonne de sélection -->
+                    <TableView fx:id="articlesTable" editable="true" styleClass="modern-table" VBox.vgrow="ALWAYS">
+                       <columns>
+                          <TableColumn fx:id="colSelect" maxWidth="45.0" minWidth="45.0" prefWidth="45.0" resizable="false" text="" />
+                          <TableColumn fx:id="colDesignation" prefWidth="440.0" text="DÉSIGNATION" />
+                          <TableColumn fx:id="colQuantite" prefWidth="95.0" style="-fx-alignment: CENTER;" text="QTÉ" />
+                          <TableColumn fx:id="colPrixUnitaire" prefWidth="135.0" style="-fx-alignment: CENTER-RIGHT;" text="P.U (AR)" />
+                          <TableColumn fx:id="colPrixTotal" editable="false" prefWidth="145.0" style="-fx-alignment: CENTER-RIGHT; -fx-font-weight: bold;" text="PRIX TOTAL (AR)" />
+                       </columns>
+                       <columnResizePolicy>
+                          <TableView fx:constant="CONSTRAINED_RESIZE_POLICY" />
+                       </columnResizePolicy>
+                    </TableView>
+
+                    <!-- Pied de validation et enregistrement -->
+                    <HBox alignment="CENTER_LEFT" spacing="12.0" style="-fx-background-color: #F8FAFC; -fx-background-radius: 10; -fx-padding: 10 16 10 16; -fx-border-color: #E2E8F0; -fx-border-radius: 10;">
+                       <children>
+                          <Label fx:id="totalGeneralLabel" style="-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #0F172A;" text="Total général : 0 Ar" />
+                          <Region HBox.hgrow="ALWAYS" />
+                          <MFXButton onAction="#reinitialiserFormulaire" styleClass="secondary-btn" text="Tout effacer" />
+                          <MFXButton fx:id="btnEnregistrerLot" onAction="#enregistrerFactureComplete" styleClass="btn-primary" text="Enregistrer dans la base">
+                             <graphic>
+                                <FontIcon iconColor="WHITE" iconLiteral="fas-check-circle" iconSize="14" />
+                             </graphic>
+                          </MFXButton>
+                       </children>
+                    </HBox>
+                 </children>
+              </VBox>
+
+               <!-- Overlay de chargement pendant l'extraction OCR avec bouton Annuler -->
+            <VBox fx:id="loaderOverlay" alignment="CENTER" managed="false" spacing="14.0" style="-fx-background-color: rgba(255,255,255,0.92); -fx-background-radius: 16;" visible="false">
+
+               <children>
+                  <MFXProgressSpinner />
+                  <Label fx:id="loaderTextLabel" style="-fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #0063B1;" text="Extraction OCR en cours..." />
+                  <MFXButton fx:id="btnAnnulerOcr" onAction="#annulerExtractionOcr" styleClass="btn-danger" text="Annuler l'analyse">
+                     <graphic>
+                        <FontIcon iconColor="#ffffff" iconLiteral="fas-times" iconSize="12" />
+                     </graphic>
+                  </MFXButton>
+               </children>
+            </VBox>           </children>
+        </StackPane>
+    </children>
+</VBox>
